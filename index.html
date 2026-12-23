@@ -526,6 +526,35 @@ body::before { opacity:.24; }
 }
 
 </style>
+<style>
+.weather-result-credit { margin:8px 0 5px; color:#a9c8be; font-size:12px; }
+#weather-results button { display:flex; flex-direction:column; align-items:flex-start; gap:2px; line-height:1.4; overflow-wrap:anywhere; }
+#weather-results button small { color:#a7c5ba; text-transform:capitalize; font-size:11px; }
+.place-search-help { color:#b1c9c1; font-size:12px; line-height:1.5; margin:9px 0; }
+.place-search-help a,.place-attribution a { color:#99ecd3; text-decoration:underline; text-underline-offset:3px; }
+#weather-coordinate-box { margin-top:9px; }
+#weather-coordinate-box > summary { font-size:12px; min-height:38px; }
+#weather-coordinates { display:grid; grid-template-columns:1fr; gap:8px; margin-top:9px; }
+.coordinate-field { display:grid; grid-template-columns:minmax(0,1fr) 68px; align-items:end; gap:8px; }
+#weather-coordinates label { display:grid; gap:4px; min-width:0; font-size:12px; color:#c5ddd3; }
+#weather-coordinates input,#weather-coordinates select { width:100%; min-width:0; min-height:42px; border:1px solid #45635e; border-radius:9px; background:#081416; color:#effcf8; padding:8px; font:inherit; font-size:16px; }
+#weather-coordinates button { grid-column:1/-1; }
+.place-attribution,#weather-accuracy { color:#a9c1b9; font-size:12px; line-height:1.5; margin:9px 0 0; }
+.earth-controls #earth-recenter { min-height:44px; }
+.earth-controls #earth-recenter[hidden] { display:none; }
+#finale-space[data-ready="true"][data-focus="turning"] #earth-globe,
+#finale-space[data-ready="true"][data-focus="centered"] #earth-globe { opacity:1; }
+#finale-space[data-focus="centered"] .earth-pin { left:50% !important; top:50% !important; opacity:1; }
+@media(max-width:680px) {
+  .earth-pin { width:18px; height:18px; border-width:2px; box-shadow:0 0 12px #ff314dc0; }
+  .earth-pin-label { left:26px; max-width:min(150px,39vw); }
+  .earth-pin[data-side="left"] .earth-pin-label { right:26px; }
+  #weather-city { font-size:16px; }
+  .earth-visual #finale-space { width:min(100%,480px,70vh); }
+  .earth-controls { padding-inline:4px; }
+}
+
+</style>
 </head>
 <body id="top">
   <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true">
@@ -642,6 +671,7 @@ body::before { opacity:.24; }
             <div class="earth-controls">
               <span class="finale-hint" id="earth-focus-hint" role="status">Drag to rotate</span>
               <button id="earth-rotation" type="button" aria-pressed="false">Pause rotation</button>
+              <button id="earth-recenter" type="button" hidden>Center location</button>
               <button id="weather-refresh" type="button">Refresh weather</button>
               <a href="https://science.nasa.gov/earth/earth-observatory/the-blue-marble-true-color-global-imagery-at-1km-resolution/" target="_blank" rel="noopener noreferrer">Earth imagery · NASA / GSFC ↗</a>
             </div>
@@ -653,15 +683,26 @@ body::before { opacity:.24; }
                 <h3 id="weather-location">New Delhi, India</h3>
               </div>
             </div>
+            <p id="weather-accuracy" hidden></p>
             <div class="weather-actions">
               <button class="weather-action" id="weather-locate" type="button">Use my location</button>
               <details class="weather-search-box">
-                <summary>Search city</summary>
+                <summary>Search places</summary>
+                <p class="place-search-help">Find villages, towns, neighborhoods, landmarks and other mapped places. Add a district, state or country to narrow the search. Search terms are sent to the place provider.</p>
                 <form id="weather-search" role="search">
-                  <input id="weather-city" type="search" aria-label="City name" placeholder="Enter city name" required maxlength="100" autocomplete="off">
+                  <input id="weather-city" type="search" aria-label="Place name or address" placeholder="Village, place or address" required maxlength="120" autocomplete="off" enterkeyhint="search">
                   <button class="weather-action" type="submit">Search</button>
                 </form>
                 <div id="weather-results" aria-live="polite" hidden></div>
+                <details id="weather-coordinate-box">
+                  <summary>Enter coordinates</summary>
+                  <p class="place-search-help">Enter degrees and choose N/S or E/W.</p>
+                  <form id="weather-coordinates">
+                    <div class="coordinate-field"><label>Latitude <input id="weather-latitude" type="number" inputmode="decimal" min="0" max="90" step="any" required></label><select id="weather-lat-direction" aria-label="Latitude hemisphere"><option value="N">N</option><option value="S">S</option></select></div>
+                    <div class="coordinate-field"><label>Longitude <input id="weather-longitude" type="number" inputmode="decimal" min="0" max="180" step="any" required></label><select id="weather-lon-direction" aria-label="Longitude hemisphere"><option value="E">E</option><option value="W">W</option></select></div>
+                    <button class="weather-action" type="submit">Show location</button>
+                  </form>
+                </details>
               </details>
             </div>
             <p class="weather-status" id="weather-status" role="status">Loading weather…</p>
@@ -679,6 +720,7 @@ body::before { opacity:.24; }
               </details>
               <p class="weather-note">¹ Amounts for the preceding 15 minutes. Rain chance and hourly forecast are model estimates.</p>
             </div>
+            <p class="place-attribution">Place data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a> · <a href="https://www.geonames.org/" target="_blank" rel="noopener noreferrer">GeoNames</a></p>
             <p class="weather-credit">Weather and air quality by <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo ↗</a>. Refreshes every 10 minutes while visible. Location is shared with the weather provider when used.</p>
           </section>
         </div>
@@ -1688,6 +1730,7 @@ body::before { opacity:.24; }
   const button=document.getElementById('earth-rotation'),status=document.getElementById('earth-status');
   const pin=document.getElementById('earth-pin'),pinLabel=document.getElementById('earth-pin-label');
   const hint=document.getElementById('earth-focus-hint');
+  const recenter=document.getElementById('earth-recenter');
   let canvas=document.getElementById('earth-globe');
   if(!stage||!section||!canvas)return;
   const preference=matchMedia('(prefers-reduced-motion: reduce)');
@@ -1823,7 +1866,7 @@ body::before { opacity:.24; }
       }
     }
     return {kind:'canvas2d',draw(angle,shift,tilt){
-      const n=Math.min(340,Math.max(160,Math.round(surface.clientWidth*1.05)));
+      const n=Math.min(innerWidth<=760?240:340,Math.max(144,Math.round(surface.clientWidth*1.05)));
       prepare(n);
       if(tilt!==lastTilt){
         const ct=Math.cos(tilt),st=Math.sin(tilt);
@@ -1861,7 +1904,7 @@ body::before { opacity:.24; }
     return new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=reject;im.src=src;});
   }
   let renderer=null,images=null,starting=false,near=false,frame=0,last=0,angle=78*Math.PI/180,tilt=.25,shift=0;
-  let marker=null,focusMove=null,lastFlatDraw=0;
+  let marker=null,focusMove=null,lastFlatDraw=0,selected=false;
   let globalPaused=window.RonyMotionPaused??preference.matches,localPaused=null,drag=null,reveal=0;
   const isPaused=()=>localPaused===null?globalPaused:localPaused;
   const schedule=()=>{if(!frame&&!document.hidden)frame=requestAnimationFrame(paint);};
@@ -1875,6 +1918,7 @@ body::before { opacity:.24; }
     angle=focusMove.toAngle;tilt=focusMove.toTilt;focusMove=null;
     stage.dataset.focus='centered';
     if(hint)hint.textContent='Centered on '+marker.name;
+    showMarker();
   }
   function showMarker(){
     if(!pin||!marker||stage.dataset.ready!=='true'){if(pin)pin.hidden=true;return;}
@@ -1883,8 +1927,11 @@ body::before { opacity:.24; }
     const ct=Math.cos(tilt),st=Math.sin(tilt),qy=ct*gy-st*gz,qz=st*gy+ct*gz;
     if(qz<=0){pin.hidden=true;return;}
     const c=Math.cos(.17),s=Math.sin(.17),nx=c*gx+s*qy,ny=-s*gx+c*qy;
-    const radius=canvas.clientWidth*.405,x=stage.clientWidth/2+nx*radius,y=stage.clientHeight/2-ny*radius;
-    pin.style.left=x+'px';pin.style.top=y+'px';pin.dataset.side=x>stage.clientWidth*.62?'left':'right';
+    const box=canvas.getBoundingClientRect(),parent=stage.getBoundingClientRect();
+    if(!box.width||!box.height||!parent.width||!parent.height){pin.hidden=true;return;}
+    const x=stage.dataset.focus==='centered'?50:100*(box.left-parent.left+box.width*(.5+nx*.405))/parent.width;
+    const y=stage.dataset.focus==='centered'?50:100*(box.top-parent.top+box.height*(.5-ny*.405))/parent.height;
+    pin.style.left=x+'%';pin.style.top=y+'%';pin.dataset.side=x>62?'left':'right';
     pin.style.setProperty('--pin-visibility',String(Math.min(1,qz*8)));
     pin.hidden=false;
   }
@@ -1892,11 +1939,13 @@ body::before { opacity:.24; }
     if(!detail||!Number.isFinite(detail.latitude)||!Number.isFinite(detail.longitude)||
       Math.abs(detail.latitude)>90||Math.abs(detail.longitude)>180)return;
     marker={lat:detail.latitude*Math.PI/180,lon:detail.longitude*Math.PI/180,name:String(detail.name||'Selected location').slice(0,120)};
+    if(recenter)recenter.hidden=false;
     if(pinLabel)pinLabel.textContent=marker.name;
     stage.dataset.location=marker.name;
     if(detail.focus!==false){
+      selected=true;
       const delta=Math.atan2(Math.sin(marker.lon-angle),Math.cos(marker.lon-angle));
-      focusMove={fromAngle:angle,fromTilt:tilt,toAngle:angle+delta,toTilt:marker.lat,elapsed:0};
+      focusMove={fromAngle:angle,fromTilt:tilt,toAngle:angle+delta,toTilt:marker.lat,started:null};
       localPaused=true;last=0;setButton();stage.dataset.focus='turning';
       if(hint)hint.textContent='Turning to '+marker.name+'…';
       if(globalPaused||preference.matches)finishFocus();
@@ -1935,13 +1984,13 @@ body::before { opacity:.24; }
     frame=0;
     const dt=last?Math.min(.05,Math.max(0,(now-last)/1000)):0;last=now;
     const h=window.visualViewport?.height||innerHeight,top=section.getBoundingClientRect().top;
-    reveal=smooth(h*.96,h*.24,top);
+    reveal=selected?1:smooth(h*.96,h*.24,top);
     stage.style.setProperty('--earth-reveal',reveal.toFixed(4));
     if(near&&!renderer&&!starting)initialize();
     if(!renderer||!near||reveal<.001){last=0;return;}
     if(focusMove){
-      focusMove.elapsed+=dt;
-      const t=smooth(0,1,Math.min(1,focusMove.elapsed/1.5));
+      if(focusMove.started===null)focusMove.started=now;
+      const t=smooth(0,1,Math.min(1,(now-focusMove.started)/1400));
       angle=focusMove.fromAngle+(focusMove.toAngle-focusMove.fromAngle)*t;
       tilt=focusMove.fromTilt+(focusMove.toTilt-focusMove.fromTilt)*t;
       if(t>=1)finishFocus();
@@ -1949,9 +1998,10 @@ body::before { opacity:.24; }
     const size=Math.max(1,Math.round(canvas.clientWidth*Math.min(devicePixelRatio||1,innerWidth<=760?1.35:1.75)));
     if(canvas.width!==size||canvas.height!==size){canvas.width=size;canvas.height=size;}
     const moving=Boolean(focusMove)||(!isPaused()&&!drag);
-    if(renderer.kind!=='canvas2d'||!moving||now-lastFlatDraw>=1000/24){
-      renderer.draw(angle,shift,tilt);lastFlatDraw=now;showMarker();
+    if(renderer.kind!=='canvas2d'||!moving||now-lastFlatDraw>=1000/(innerWidth<=760?18:24)){
+      renderer.draw(angle,shift,tilt);lastFlatDraw=now;
     }
+    showMarker();
     if(moving)schedule();
   }
   function stopFocus(){
@@ -1959,6 +2009,9 @@ body::before { opacity:.24; }
     stage.dataset.focus='free';if(hint)hint.textContent='Drag to rotate';
   }
   button.addEventListener('click',()=>{stopFocus();localPaused=!isPaused();last=0;setButton();schedule();});
+  recenter?.addEventListener('click',()=>{
+    if(marker)selectLocation({latitude:marker.lat*180/Math.PI,longitude:marker.lon*180/Math.PI,name:marker.name});
+  });
   addEventListener('rony-motion-change',e=>{globalPaused=e.detail.paused;if(globalPaused&&focusMove)finishFocus();else stopFocus();localPaused=null;last=0;setButton();schedule();});
   stage.addEventListener('pointerdown',e=>{
     if(e.target!==canvas)return;stopFocus();drag={id:e.pointerId,x:e.clientX};canvas.setPointerCapture(e.pointerId);last=0;
@@ -1973,10 +2026,13 @@ body::before { opacity:.24; }
     e.preventDefault();stopFocus();angle+=e.key==='ArrowLeft'?-.16:.16;last=0;schedule();
   });
   if('IntersectionObserver' in window){
-    new IntersectionObserver(entries=>{near=entries[0].isIntersecting;last=0;if(near)schedule();},{rootMargin:'800px'}).observe(section);
+    new IntersectionObserver(entries=>{near=entries[0].isIntersecting;last=0;if(near)schedule();},{rootMargin:'600px'}).observe(stage);
   }else{near=true;schedule();}
   addEventListener('scroll',()=>{if(near)schedule();},{passive:true});
   addEventListener('resize',()=>{if(near)schedule();},{passive:true});
+  addEventListener('orientationchange',()=>{if(near)schedule();},{passive:true});
+  window.visualViewport?.addEventListener('resize',()=>{if(near)schedule();},{passive:true});
+  window.visualViewport?.addEventListener('scroll',()=>{if(near)schedule();},{passive:true});
   if('ResizeObserver' in window)new ResizeObserver(()=>{if(near)schedule();}).observe(stage);
   document.addEventListener('visibilitychange',()=>{last=0;if(!document.hidden&&near)schedule();});
   setButton();
@@ -2219,6 +2275,84 @@ body::before { opacity:.24; }
 <script>
 (() => {
   'use strict';
+  const cache=new Map(),TTL=60*60*1000;
+  let config=null,configTime=0,serial=Promise.resolve(),lastRequest=0;
+  async function read(url,signal,options={}){
+    const response=await fetch(url,{signal,...options});
+    if(!response.ok)throw Error('Place search unavailable');
+    return response.json();
+  }
+  async function settings(signal){
+    if(config&&Date.now()-configTime<300000)return config;
+    const data=await read('./place-search-config.json',signal,{cache:'no-cache'});
+    config=data;configTime=Date.now();return data;
+  }
+  function limited(task,signal){
+    const run=async()=>{
+      let previous=lastRequest;
+      try{previous=Math.max(previous,Number(localStorage.getItem('rony-place-request-time'))||0);}catch(_){}
+      const wait=Math.max(0,1100-(Date.now()-previous));
+      if(wait)await new Promise(resolve=>setTimeout(resolve,wait));
+      if(signal.aborted)throw Error('Search cancelled');
+      lastRequest=Date.now();
+      try{localStorage.setItem('rony-place-request-time',String(lastRequest));}catch(_){}
+      return task();
+    };
+    if(navigator.locks?.request)return navigator.locks.request('rony-place-search',run);
+    const result=serial.then(run,run);serial=result.catch(()=>{});return result;
+  }
+  function compact(parts){
+    return [...new Set(parts.filter(v=>typeof v==='string'&&v.trim()).map(v=>v.trim()))].join(', ').slice(0,145);
+  }
+  function valid(lat,lon){return Number.isFinite(lat)&&Number.isFinite(lon)&&Math.abs(lat)<=90&&Math.abs(lon)<=180;}
+  async function osm(query,endpoint,signal){
+    const url=new URL(endpoint);
+    url.search=new URLSearchParams({q:query,format:'jsonv2',addressdetails:'1',limit:'8',dedupe:'1',
+      'accept-language':navigator.language||'en'});
+    const rows=await limited(()=>read(url,signal,{referrerPolicy:'strict-origin-when-cross-origin'}),signal);
+    if(!Array.isArray(rows))throw Error('Place search unavailable');
+    return rows.flatMap(r=>{
+      const lat=Number(r.lat),lon=Number(r.lon),a=r.address||{},label=String(r.display_name||'').trim();
+      if(!label||!valid(lat,lon))return [];
+      const name=compact([r.name||label.split(',')[0],a.city||a.town||a.village||a.county,a.state||a.region,a.country])||label.slice(0,145);
+      return [{place:{name,latitude:lat,longitude:lon},label:label.slice(0,260),kind:r.addresstype||r.type||'place'}];
+    });
+  }
+  async function geonames(query,signal){
+    const url=new URL('https://geocoding-api.open-meteo.com/v1/search');
+    url.search=new URLSearchParams({name:query,count:'8',language:'en',format:'json'});
+    const data=await read(url,signal);
+    return (data.results||[]).flatMap(r=>{
+      if(!valid(r.latitude,r.longitude))return [];
+      const name=compact([r.name,r.admin2,r.admin1,r.country]);if(!name)return [];
+      return [{place:{name,latitude:r.latitude,longitude:r.longitude},label:name,kind:'populated place'}];
+    });
+  }
+  async function search(query,signal){
+    const key=query.trim().toLocaleLowerCase(),saved=cache.get(key);
+    if(saved&&Date.now()-saved.time<(saved.value.globalAvailable?TTL:60000))return saved.value;
+    let globalAvailable=false,rows=[],source='GeoNames';
+    try{
+      const c=await settings(signal);
+      if(c.enabled&&c.endpoint){
+        rows=await osm(query,c.endpoint,signal);globalAvailable=true;source='OpenStreetMap';
+      }
+    }catch(error){if(signal.aborted)throw error;}
+    if(!rows.length){
+      try{rows=await geonames(query,signal);source='GeoNames';}
+      catch(error){if(signal.aborted||!globalAvailable)throw error;}
+    }
+    const value={rows,source,globalAvailable};
+    if(cache.size>=48)cache.delete(cache.keys().next().value);
+    cache.set(key,{time:Date.now(),value});return value;
+  }
+  window.RonyPlaceSearch={search};
+})();
+
+</script>
+<script>
+(() => {
+  'use strict';
   const panel=document.getElementById('weather-panel');
   if(!panel)return;
   const find=id=>document.getElementById(id);
@@ -2226,9 +2360,10 @@ body::before { opacity:.24; }
   const temperature=find('weather-temperature'),icon=find('weather-icon'),metrics=find('weather-metrics');
   const details=find('weather-details-list'),forecast=find('weather-forecast'),form=find('weather-search');
   const input=find('weather-city'),results=find('weather-results'),locate=find('weather-locate'),refresh=find('weather-refresh');
+  const coordinateForm=find('weather-coordinates'),accuracy=find('weather-accuracy');
   const INTERVAL=10*60*1000,DEFAULT={name:'New Delhi, India',latitude:28.6139,longitude:77.2090};
   const validPlace=p=>p&&typeof p.name==='string'&&p.name.length>0&&p.name.length<150&&Number.isFinite(p.latitude)&&Number.isFinite(p.longitude)&&Math.abs(p.latitude)<=90&&Math.abs(p.longitude)<=180;
-  let place=DEFAULT,controller=null,searchController=null,lastAttempt=0,lastSuccess=0,visible=false,loading=false,version=0,interacted=false,checkedPermission=false,retryTimer=0,failures=0,savedPlace=false;
+  let place=DEFAULT,controller=null,searchController=null,lastAttempt=0,lastSuccess=0,visible=false,loading=false,version=0,interacted=false,checkedPermission=false,retryTimer=0,failures=0,savedPlace=false,intent=0;
   try{const saved=JSON.parse(localStorage.getItem('rony-weather-city')||'null');if(validPlace(saved)){place=saved;savedPlace=true;}}catch(_){}
   const iconPaths={
     sun:'<circle cx="24" cy="24" r="9"/><path d="M24 3v5m0 32v5M3 24h5m32 0h5M9 9l4 4m22 22 4 4M39 9l-4 4M13 35l-4 4"/>',
@@ -2322,6 +2457,7 @@ body::before { opacity:.24; }
   }
   function labelPlace(focus){
     locationLabel.textContent=place.name;
+    if(accuracy){accuracy.hidden=!Number.isFinite(place.accuracy);accuracy.textContent=accuracy.hidden?'':'Device location accuracy · ±'+number(place.accuracy)+' m';}
     dispatchEvent(new CustomEvent('rony-weather-location',{detail:{latitude:place.latitude,longitude:place.longitude,name:place.name,focus}}));
   }
   async function load(){
@@ -2350,48 +2486,84 @@ body::before { opacity:.24; }
       if(token===version){loading=false;refresh.disabled=false;controller=null;}
     }
   }
+  function showGlobe(){
+    const stage=find('finale-space');if(!stage)return;
+    if(document.activeElement?.matches('input,select'))document.activeElement.blur();
+    const mobile=matchMedia('(max-width: 680px)').matches,vv=window.visualViewport;
+    const scroll=()=>{
+      const bounds=stage.getBoundingClientRect();
+      if(mobile||bounds.top<80||bounds.bottom>innerHeight-80){
+        stage.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+      }
+    };
+    if(mobile&&vv&&vv.height<innerHeight*.82){
+      let timer;
+      const settled=()=>{clearTimeout(timer);vv.removeEventListener('resize',resized);requestAnimationFrame(scroll);};
+      const resized=()=>{clearTimeout(timer);timer=setTimeout(settled,150);};
+      vv.addEventListener('resize',resized);timer=setTimeout(settled,900);
+    }else requestAnimationFrame(()=>requestAnimationFrame(scroll));
+  }
   function choose(p,remember){
     if(!validPlace(p))return;
+    intent++;searchController?.abort();searchController=null;
     version++;controller?.abort();controller=null;loading=false;lastSuccess=0;lastAttempt=0;failures=0;clearTimeout(retryTimer);
     place=p;labelPlace(true);panel.dataset.loaded='false';results.replaceChildren();results.hidden=true;
     const searchBox=form.closest('details');if(searchBox)searchBox.open=false;
     if(remember)try{localStorage.setItem('rony-weather-city',JSON.stringify(p));}catch(_){}
     else try{localStorage.removeItem('rony-weather-city');}catch(_){}
     load();
-    if(interacted)requestAnimationFrame(()=>{
-      const stage=find('finale-space');if(!stage)return;
-      const bounds=stage.getBoundingClientRect();
-      if(matchMedia('(max-width: 680px)').matches||bounds.top<80||bounds.bottom>innerHeight-80){
-        stage.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
-      }
-    });
+    if(interacted)showGlobe();
   }
   form.addEventListener('submit',async e=>{
-    e.preventDefault();interacted=true;const query=input.value.trim();if(query.length<2){results.hidden=false;results.textContent='Enter at least two characters.';return;}
+    e.preventDefault();interacted=true;intent++;const query=input.value.trim();input.blur();
+    if(!query){results.hidden=false;results.textContent='Enter a place name.';return;}
     searchController?.abort();const request=new AbortController();searchController=request;
-    const timer=setTimeout(()=>request.abort(),12000);results.hidden=false;results.textContent='Searching…';
+    const timer=setTimeout(()=>request.abort(),22000);results.hidden=false;results.textContent='Searching places…';
     try{
-      const url=new URL('https://geocoding-api.open-meteo.com/v1/search');
-      url.search=new URLSearchParams({name:query,count:'6',language:'en',format:'json'});
-      const data=await json(url,request.signal);if(searchController!==request)return;
+      const data=await window.RonyPlaceSearch.search(query,request.signal);if(searchController!==request)return;
       results.replaceChildren();
-      for(const r of data.results||[]){
-        const name=[r.name,r.admin1,r.country].filter((v,i,a)=>v&&a.indexOf(v)===i).join(', ');
-        const p={name,latitude:r.latitude,longitude:r.longitude};if(!validPlace(p))continue;
-        const button=document.createElement('button');button.type='button';button.textContent=name;
-        button.addEventListener('click',()=>{input.value='';choose(p,true);});results.append(button);
+      if(data.rows.length){
+        const credit=document.createElement('p');credit.className='weather-result-credit';
+        credit.textContent=data.source+' results'+(data.globalAvailable?'':' · limited to populated places');results.append(credit);
       }
-      if(!results.children.length)results.textContent='No cities found. Try another name.';
-    }catch(_){if(searchController===request)results.textContent='City search unavailable. Try again.';}
+      for(const r of data.rows){
+        if(!validPlace(r.place))continue;
+        const button=document.createElement('button'),name=document.createElement('span'),kind=document.createElement('small');
+        button.type='button';name.textContent=r.label;kind.textContent=String(r.kind||'place').replaceAll('_',' ');
+        button.append(name,kind);
+        button.addEventListener('click',()=>{
+          input.value='';
+          const remember=['city','town','village','hamlet','suburb','neighbourhood','locality','municipality','populated place'].includes(r.kind);
+          choose(r.place,remember);
+        });results.append(button);
+      }
+      if(!data.rows.length)results.textContent='No mapped places found. Add the district, state or country, or enter coordinates.';
+    }catch(_){if(searchController===request)results.textContent='Place search unavailable. Try again or enter coordinates.';}
     finally{clearTimeout(timer);}
   });
+  coordinateForm?.addEventListener('submit',e=>{
+    e.preventDefault();interacted=true;
+    const latitude=find('weather-latitude').valueAsNumber*(find('weather-lat-direction').value==='S'?-1:1);
+    const longitude=find('weather-longitude').valueAsNumber*(find('weather-lon-direction').value==='W'?-1:1);
+    if(!Number.isFinite(latitude)||!Number.isFinite(longitude)||Math.abs(latitude)>90||Math.abs(longitude)>180)return;
+    choose({name:'Coordinates '+latitude+'°, '+longitude+'°',latitude,longitude},false);
+    coordinateForm.reset();
+  });
   locate.addEventListener('click',()=>{
-    interacted=true;
-    if(!navigator.geolocation){status.textContent='Location is unavailable. Search for a city.';return;}
-    locate.disabled=true;status.textContent='Requesting location permission…';
-    navigator.geolocation.getCurrentPosition(pos=>{
-      locate.disabled=false;choose({name:'Your location',latitude:pos.coords.latitude,longitude:pos.coords.longitude},false);
-    },()=>{locate.disabled=false;status.textContent='Location unavailable. Search for a city.';},{enableHighAccuracy:false,timeout:12000,maximumAge:300000});
+    interacted=true;const requestIntent=++intent;
+    if(!navigator.geolocation){status.textContent='Location is unavailable. Search a place or enter coordinates.';return;}
+    locate.disabled=true;status.textContent='Finding your location…';
+    const success=pos=>{
+      locate.disabled=false;if(requestIntent!==intent)return;
+      choose({name:'Your location',latitude:pos.coords.latitude,longitude:pos.coords.longitude,accuracy:pos.coords.accuracy},false);
+    };
+    const failed=error=>{
+      if(requestIntent!==intent){locate.disabled=false;return;}
+      if(error.code===3){
+        navigator.geolocation.getCurrentPosition(success,()=>{locate.disabled=false;if(requestIntent===intent)status.textContent='Location unavailable. Search a place or enter coordinates.';},{enableHighAccuracy:false,timeout:12000,maximumAge:300000});
+      }else{locate.disabled=false;status.textContent='Location unavailable. Search a place or enter coordinates.';}
+    };
+    navigator.geolocation.getCurrentPosition(success,failed,{enableHighAccuracy:true,timeout:20000,maximumAge:30000});
   });
   refresh.addEventListener('click',load);
   function restoreLocation(){
