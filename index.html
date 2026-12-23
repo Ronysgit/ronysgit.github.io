@@ -473,6 +473,59 @@ body::before { opacity:.24; }
 }
 
 </style>
+<style>
+.earth-scene { grid-template-columns:minmax(0,1fr) minmax(320px,.9fr); align-items:start; }
+.earth-visual { min-width:0; top:clamp(86px,12vh,128px); }
+.earth-visual #finale-space {
+  position:relative; width:min(100%,560px,62vh); height:auto; min-height:0;
+  aspect-ratio:1; margin-inline:auto;
+}
+.earth-visual #earth-globe { width:100%; height:100%; aspect-ratio:1; }
+.earth-visual .earth-controls { gap:9px 12px; margin-top:4px; }
+.earth-controls #earth-focus-hint { flex-basis:100%; text-align:center; overflow-wrap:anywhere; }
+.earth-controls a { flex-basis:100%; text-align:center; }
+.earth-controls button { min-height:44px; }
+.earth-controls #weather-refresh:disabled { opacity:.65; cursor:wait; }
+.earth-pin {
+  position:absolute; z-index:3; width:15px; height:15px; border:2px solid #ffe4e4;
+  border-radius:50%; background:#ff344e; box-shadow:0 0 9px #ff314da8;
+  transform:translate(-50%,-50%); pointer-events:none;
+  opacity:calc(var(--earth-reveal,0) * var(--pin-visibility,1));
+}
+.earth-pin[hidden] { display:none; }
+.earth-pin::before,.earth-pin::after {
+  content:""; position:absolute; inset:-6px; border:2px solid #ff4560;
+  border-radius:50%; animation:earth-pin-pulse 1.8s ease-out infinite;
+}
+.earth-pin::after { animation-delay:.9s; }
+@keyframes earth-pin-pulse {
+  0% { transform:scale(.65); opacity:.95; }
+  75%,100% { transform:scale(2.25); opacity:0; }
+}
+.earth-pin-label {
+  position:absolute; top:50%; left:23px; transform:translateY(-50%);
+  max-width:min(180px,42vw); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  padding:5px 8px; color:#fff2f2; background:#431823f2; border:1px solid #ff7282;
+  border-radius:7px; font-size:11px; font-weight:650; line-height:1.3;
+}
+.earth-pin[data-side="left"] .earth-pin-label { left:auto; right:23px; }
+#finale-space[data-motion="paused"] .earth-pin::before,
+#finale-space[data-motion="paused"] .earth-pin::after { animation:none; opacity:.55; }
+@media(prefers-reduced-motion:reduce) {
+  .earth-pin::before,.earth-pin::after { animation:none; opacity:.55; }
+}
+@media(max-width:680px) {
+  .earth-scene { grid-template-columns:minmax(0,1fr); }
+  .earth-visual { position:relative; top:auto; }
+  .earth-visual #finale-space { width:min(100%,480px,70vh); min-height:0; }
+  .earth-visual .earth-controls { margin-top:0; }
+}
+@media(max-height:520px) {
+  .earth-visual { position:relative; top:auto; }
+  .earth-visual #finale-space { width:min(100%,420px,68vh); }
+}
+
+</style>
 </head>
 <body id="top">
   <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true">
@@ -583,11 +636,13 @@ body::before { opacity:.24; }
           <div class="earth-visual">
             <div id="finale-space">
               <canvas id="earth-globe" width="480" height="480" tabindex="0" role="img" aria-label="Rotating 3D Earth. Drag horizontally or use the arrow keys to turn the globe."></canvas>
+              <div class="earth-pin" id="earth-pin" aria-hidden="true" hidden><span class="earth-pin-label" id="earth-pin-label"></span></div>
               <p id="earth-status" role="status">Loading Earth imagery…</p>
             </div>
             <div class="earth-controls">
-              <span class="finale-hint">Drag to rotate</span>
+              <span class="finale-hint" id="earth-focus-hint" role="status">Drag to rotate</span>
               <button id="earth-rotation" type="button" aria-pressed="false">Pause rotation</button>
+              <button id="weather-refresh" type="button">Refresh weather</button>
               <a href="https://science.nasa.gov/earth/earth-observatory/the-blue-marble-true-color-global-imagery-at-1km-resolution/" target="_blank" rel="noopener noreferrer">Earth imagery · NASA / GSFC ↗</a>
             </div>
           </div>
@@ -597,7 +652,6 @@ body::before { opacity:.24; }
                 <div class="weather-kicker"><span class="weather-live-dot"></span> Weather now</div>
                 <h3 id="weather-location">New Delhi, India</h3>
               </div>
-              <button class="weather-action" id="weather-refresh" type="button">Refresh</button>
             </div>
             <div class="weather-actions">
               <button class="weather-action" id="weather-locate" type="button">Use my location</button>
@@ -619,7 +673,7 @@ body::before { opacity:.24; }
               <dl class="weather-metrics" id="weather-metrics"></dl>
               <h4 class="weather-forecast-title">Next 6 hours</h4>
               <ol id="weather-forecast" aria-label="Hourly weather forecast"></ol>
-              <details class="weather-more">
+              <details class="weather-more" open>
                 <summary>More conditions</summary>
                 <dl id="weather-details-list"></dl>
               </details>
@@ -1632,6 +1686,8 @@ body::before { opacity:.24; }
   'use strict';
   const stage=document.getElementById('finale-space'),section=document.getElementById('particle-finale');
   const button=document.getElementById('earth-rotation'),status=document.getElementById('earth-status');
+  const pin=document.getElementById('earth-pin'),pinLabel=document.getElementById('earth-pin-label');
+  const hint=document.getElementById('earth-focus-hint');
   let canvas=document.getElementById('earth-globe');
   if(!stage||!section||!canvas)return;
   const preference=matchMedia('(prefers-reduced-motion: reduce)');
@@ -1648,12 +1704,12 @@ body::before { opacity:.24; }
   precision highp float;
   in vec2 vUV;out vec4 color;
   uniform sampler2D uDay,uCloud;
-  uniform float uRotation,uCloudShift,uSize;
+  uniform float uRotation,uCloudShift,uSize,uTilt;
   const float PI=3.14159265359;
   vec2 turn(vec2 p,float a){float c=cos(a),s=sin(a);return vec2(c*p.x-s*p.y,s*p.x+c*p.y);}
   vec2 mapUV(vec3 n,float rotation){
     n.xy=turn(n.xy,.17);
-    n.yz=turn(n.yz,-.25);
+    n.yz=turn(n.yz,-uTilt);
     float lon=atan(n.x,n.z)+rotation;
     return vec2(fract(lon/(2.0*PI)+.5),.5-asin(clamp(n.y,-1.0,1.0))/PI);
   }
@@ -1724,10 +1780,10 @@ body::before { opacity:.24; }
       if(gl.getError()!==gl.NO_ERROR)return null;
       const u=n=>gl.getUniformLocation(program,n);
       gl.uniform1i(u('uDay'),0);gl.uniform1i(u('uCloud'),1);
-      const rotation=u('uRotation'),shift=u('uCloudShift'),size=u('uSize');
-      return {kind:'webgl2',draw(angle,cloudShift){
+      const rotation=u('uRotation'),shift=u('uCloudShift'),size=u('uSize'),tilt=u('uTilt');
+      return {kind:'webgl2',draw(angle,cloudShift,latitude){
         gl.viewport(0,0,surface.width,surface.height);gl.useProgram(program);
-        gl.uniform1f(rotation,angle);gl.uniform1f(shift,cloudShift);gl.uniform1f(size,surface.width);
+        gl.uniform1f(rotation,angle);gl.uniform1f(shift,cloudShift);gl.uniform1f(size,surface.width);gl.uniform1f(tilt,latitude);
         gl.drawArrays(gl.TRIANGLES,0,3);
       }};
     }catch(_){return null;}
@@ -1742,13 +1798,13 @@ body::before { opacity:.24; }
     let d,cl;
     try{d=map(day,1024);cl=map(cloud,1024);}catch(_){return null;}
     const buffer=document.createElement('canvas'),b=buffer.getContext('2d');
-    let size=0,points=[],pixels=null;
-    const ca=Math.cos(.17),sa=Math.sin(.17),cb=Math.cos(-.25),sb=Math.sin(-.25);
+    let size=0,points=[],pixels=null,lastTilt=NaN;
+    const ca=Math.cos(.17),sa=Math.sin(.17);
     const sunLen=Math.hypot(-.9,.32,.70),sun=[-.9/sunLen,.32/sunLen,.70/sunLen];
     const halfLen=Math.hypot(sun[0],sun[1],sun[2]+1),half=[sun[0]/halfLen,sun[1]/halfLen,(sun[2]+1)/halfLen];
     function prepare(n){
       if(size===n)return;
-      size=n;buffer.width=n;buffer.height=n;pixels=b.createImageData(n,n);points=[];
+      size=n;buffer.width=n;buffer.height=n;pixels=b.createImageData(n,n);points=[];lastTilt=NaN;
       const out=pixels.data;
       for(let y=0;y<n;y++)for(let x=0;x<n;x++){
         const px=((x+.5)/n*2-1)/.81,py=(1-(y+.5)/n*2)/.81,r=Math.hypot(px,py),idx=(y*n+x)*4;
@@ -1757,20 +1813,29 @@ body::before { opacity:.24; }
           const a=Math.exp(-(r-1)*23)*.48*side*(1-smooth(1.13,1.22,r));
           out[idx]=46;out[idx+1]=125;out[idx+2]=255;out[idx+3]=Math.round(255*a);continue;
         }
-        const z=Math.sqrt(1-r*r),qx=ca*px-sa*py,qy=cb*(sa*px+ca*py)-sb*z;
-        const u=Math.atan2(qx,z*cb+(sa*px+ca*py)*sb)/TAU+.5;
-        const v=.5-Math.asin(clamp(qy,-1,1))/Math.PI;
+        const z=Math.sqrt(1-r*r),qx=ca*px-sa*py,qy=sa*px+ca*py;
         const ndl=px*sun[0]+py*sun[1]+z*sun[2],daylight=smooth(-.15,.10,ndl);
         const light=Math.pow(.018*(1-daylight)+(.34+.72*Math.max(0,ndl))*daylight,1/2.2);
         const rim=Math.pow(1-z,3.3)*(.24+.40*daylight);
         const spec=Math.pow(Math.max(0,px*half[0]+py*half[1]+z*half[2]),55)*.26;
         const edge=clamp((1-r)*n*.81/2,0,1);
-        points.push([idx,u,clamp(Math.floor(v*d.h),0,d.h-1)*d.w*4,clamp(Math.floor(v*cl.h),0,cl.h-1)*cl.w*4,light,rim,spec,edge]);
+        points.push([idx,0,0,0,light,rim,spec,edge,qx,qy,z]);
       }
     }
-    return {kind:'canvas2d',draw(angle,shift){
-      const n=Math.min(440,Math.max(180,Math.round(surface.clientWidth*1.05)));
+    return {kind:'canvas2d',draw(angle,shift,tilt){
+      const n=Math.min(340,Math.max(160,Math.round(surface.clientWidth*1.05)));
       prepare(n);
+      if(tilt!==lastTilt){
+        const ct=Math.cos(tilt),st=Math.sin(tilt);
+        for(const p of points){
+          const qy=ct*p[9]+st*p[10],qz=ct*p[10]-st*p[9];
+          const v=.5-Math.asin(clamp(qy,-1,1))/Math.PI;
+          p[1]=Math.atan2(p[8],qz)/TAU+.5;
+          p[2]=clamp(Math.floor(v*d.h),0,d.h-1)*d.w*4;
+          p[3]=clamp(Math.floor(v*cl.h),0,cl.h-1)*cl.w*4;
+        }
+        lastTilt=tilt;
+      }
       const out=pixels.data,dd=d.data,cd=cl.data;
       const rot=angle/TAU;
       for(const p of points){
@@ -1795,14 +1860,50 @@ body::before { opacity:.24; }
   function loadImage(src){
     return new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=reject;im.src=src;});
   }
-  let renderer=null,images=null,starting=false,near=false,frame=0,last=0,angle=78*Math.PI/180,shift=0;
+  let renderer=null,images=null,starting=false,near=false,frame=0,last=0,angle=78*Math.PI/180,tilt=.25,shift=0;
+  let marker=null,focusMove=null,lastFlatDraw=0;
   let globalPaused=window.RonyMotionPaused??preference.matches,localPaused=null,drag=null,reveal=0;
   const isPaused=()=>localPaused===null?globalPaused:localPaused;
   const schedule=()=>{if(!frame&&!document.hidden)frame=requestAnimationFrame(paint);};
   function setButton(){
     const paused=isPaused();button.textContent=paused?'Resume rotation':'Pause rotation';
     button.setAttribute('aria-pressed',String(paused));
+    stage.dataset.motion=globalPaused?'paused':'active';
   }
+  function finishFocus(){
+    if(!focusMove)return;
+    angle=focusMove.toAngle;tilt=focusMove.toTilt;focusMove=null;
+    stage.dataset.focus='centered';
+    if(hint)hint.textContent='Centered on '+marker.name;
+  }
+  function showMarker(){
+    if(!pin||!marker||stage.dataset.ready!=='true'){if(pin)pin.hidden=true;return;}
+    const delta=marker.lon-angle,lat=marker.lat;
+    const gx=Math.cos(lat)*Math.sin(delta),gy=Math.sin(lat),gz=Math.cos(lat)*Math.cos(delta);
+    const ct=Math.cos(tilt),st=Math.sin(tilt),qy=ct*gy-st*gz,qz=st*gy+ct*gz;
+    if(qz<=0){pin.hidden=true;return;}
+    const c=Math.cos(.17),s=Math.sin(.17),nx=c*gx+s*qy,ny=-s*gx+c*qy;
+    const radius=canvas.clientWidth*.405,x=stage.clientWidth/2+nx*radius,y=stage.clientHeight/2-ny*radius;
+    pin.style.left=x+'px';pin.style.top=y+'px';pin.dataset.side=x>stage.clientWidth*.62?'left':'right';
+    pin.style.setProperty('--pin-visibility',String(Math.min(1,qz*8)));
+    pin.hidden=false;
+  }
+  function selectLocation(detail){
+    if(!detail||!Number.isFinite(detail.latitude)||!Number.isFinite(detail.longitude)||
+      Math.abs(detail.latitude)>90||Math.abs(detail.longitude)>180)return;
+    marker={lat:detail.latitude*Math.PI/180,lon:detail.longitude*Math.PI/180,name:String(detail.name||'Selected location').slice(0,120)};
+    if(pinLabel)pinLabel.textContent=marker.name;
+    stage.dataset.location=marker.name;
+    if(detail.focus!==false){
+      const delta=Math.atan2(Math.sin(marker.lon-angle),Math.cos(marker.lon-angle));
+      focusMove={fromAngle:angle,fromTilt:tilt,toAngle:angle+delta,toTilt:marker.lat,elapsed:0};
+      localPaused=true;last=0;setButton();stage.dataset.focus='turning';
+      if(hint)hint.textContent='Turning to '+marker.name+'…';
+      if(globalPaused||preference.matches)finishFocus();
+    }
+    schedule();
+  }
+  addEventListener('rony-weather-location',e=>selectLocation(e.detail));
   function replaceForFlat(){
     const next=canvas.cloneNode(false);canvas.replaceWith(next);canvas=next;
     return flatRenderer(canvas,images[0],images[1]);
@@ -1838,16 +1939,29 @@ body::before { opacity:.24; }
     stage.style.setProperty('--earth-reveal',reveal.toFixed(4));
     if(near&&!renderer&&!starting)initialize();
     if(!renderer||!near||reveal<.001){last=0;return;}
-    if(!isPaused()&&!drag){angle-=dt*TAU/55;shift=(shift+dt*.00045)%1;}
+    if(focusMove){
+      focusMove.elapsed+=dt;
+      const t=smooth(0,1,Math.min(1,focusMove.elapsed/1.5));
+      angle=focusMove.fromAngle+(focusMove.toAngle-focusMove.fromAngle)*t;
+      tilt=focusMove.fromTilt+(focusMove.toTilt-focusMove.fromTilt)*t;
+      if(t>=1)finishFocus();
+    }else if(!isPaused()&&!drag){angle-=dt*TAU/55;shift=(shift+dt*.00045)%1;}
     const size=Math.max(1,Math.round(canvas.clientWidth*Math.min(devicePixelRatio||1,innerWidth<=760?1.35:1.75)));
     if(canvas.width!==size||canvas.height!==size){canvas.width=size;canvas.height=size;}
-    renderer.draw(angle,shift);
-    if(!isPaused()&&!drag)schedule();
+    const moving=Boolean(focusMove)||(!isPaused()&&!drag);
+    if(renderer.kind!=='canvas2d'||!moving||now-lastFlatDraw>=1000/24){
+      renderer.draw(angle,shift,tilt);lastFlatDraw=now;showMarker();
+    }
+    if(moving)schedule();
   }
-  button.addEventListener('click',()=>{localPaused=!isPaused();last=0;setButton();schedule();});
-  addEventListener('rony-motion-change',e=>{globalPaused=e.detail.paused;localPaused=null;last=0;setButton();schedule();});
+  function stopFocus(){
+    if(focusMove)focusMove=null;
+    stage.dataset.focus='free';if(hint)hint.textContent='Drag to rotate';
+  }
+  button.addEventListener('click',()=>{stopFocus();localPaused=!isPaused();last=0;setButton();schedule();});
+  addEventListener('rony-motion-change',e=>{globalPaused=e.detail.paused;if(globalPaused&&focusMove)finishFocus();else stopFocus();localPaused=null;last=0;setButton();schedule();});
   stage.addEventListener('pointerdown',e=>{
-    if(e.target!==canvas)return;drag={id:e.pointerId,x:e.clientX};canvas.setPointerCapture(e.pointerId);last=0;
+    if(e.target!==canvas)return;stopFocus();drag={id:e.pointerId,x:e.clientX};canvas.setPointerCapture(e.pointerId);last=0;
   });
   stage.addEventListener('pointermove',e=>{
     if(!drag||e.pointerId!==drag.id)return;angle+=(e.clientX-drag.x)*.012;drag.x=e.clientX;schedule();
@@ -1856,13 +1970,14 @@ body::before { opacity:.24; }
   stage.addEventListener('pointerup',end);stage.addEventListener('pointercancel',end);
   stage.addEventListener('keydown',e=>{
     if(e.target!==canvas||!['ArrowLeft','ArrowRight'].includes(e.key))return;
-    e.preventDefault();angle+=e.key==='ArrowLeft'?-.16:.16;last=0;schedule();
+    e.preventDefault();stopFocus();angle+=e.key==='ArrowLeft'?-.16:.16;last=0;schedule();
   });
   if('IntersectionObserver' in window){
     new IntersectionObserver(entries=>{near=entries[0].isIntersecting;last=0;if(near)schedule();},{rootMargin:'800px'}).observe(section);
   }else{near=true;schedule();}
   addEventListener('scroll',()=>{if(near)schedule();},{passive:true});
   addEventListener('resize',()=>{if(near)schedule();},{passive:true});
+  if('ResizeObserver' in window)new ResizeObserver(()=>{if(near)schedule();}).observe(stage);
   document.addEventListener('visibilitychange',()=>{last=0;if(!document.hidden&&near)schedule();});
   setButton();
 })();
@@ -2113,8 +2228,8 @@ body::before { opacity:.24; }
   const input=find('weather-city'),results=find('weather-results'),locate=find('weather-locate'),refresh=find('weather-refresh');
   const INTERVAL=10*60*1000,DEFAULT={name:'New Delhi, India',latitude:28.6139,longitude:77.2090};
   const validPlace=p=>p&&typeof p.name==='string'&&p.name.length>0&&p.name.length<150&&Number.isFinite(p.latitude)&&Number.isFinite(p.longitude)&&Math.abs(p.latitude)<=90&&Math.abs(p.longitude)<=180;
-  let place=DEFAULT,controller=null,searchController=null,lastAttempt=0,lastSuccess=0,visible=false,loading=false,version=0,interacted=false,checkedPermission=false,retryTimer=0,failures=0;
-  try{const saved=JSON.parse(localStorage.getItem('rony-weather-city')||'null');if(validPlace(saved))place=saved;}catch(_){}
+  let place=DEFAULT,controller=null,searchController=null,lastAttempt=0,lastSuccess=0,visible=false,loading=false,version=0,interacted=false,checkedPermission=false,retryTimer=0,failures=0,savedPlace=false;
+  try{const saved=JSON.parse(localStorage.getItem('rony-weather-city')||'null');if(validPlace(saved)){place=saved;savedPlace=true;}}catch(_){}
   const iconPaths={
     sun:'<circle cx="24" cy="24" r="9"/><path d="M24 3v5m0 32v5M3 24h5m32 0h5M9 9l4 4m22 22 4 4M39 9l-4 4M13 35l-4 4"/>',
     moon:'<path d="M34 34A17 17 0 0 1 16 8a17 17 0 1 0 23 23 17 17 0 0 1-5 3Z"/>',
@@ -2205,7 +2320,10 @@ body::before { opacity:.24; }
       daily:'sunrise,sunset,temperature_2m_max,temperature_2m_min',forecast_days:'2'});
     air.search=new URLSearchParams({...params,current:'us_aqi,pm2_5'});return [weather,air];
   }
-  function labelPlace(){locationLabel.textContent=place.name;}
+  function labelPlace(focus){
+    locationLabel.textContent=place.name;
+    dispatchEvent(new CustomEvent('rony-weather-location',{detail:{latitude:place.latitude,longitude:place.longitude,name:place.name,focus}}));
+  }
   async function load(){
     if(loading)return;
     clearTimeout(retryTimer);retryTimer=0;
@@ -2235,11 +2353,18 @@ body::before { opacity:.24; }
   function choose(p,remember){
     if(!validPlace(p))return;
     version++;controller?.abort();controller=null;loading=false;lastSuccess=0;lastAttempt=0;failures=0;clearTimeout(retryTimer);
-    place=p;labelPlace();panel.dataset.loaded='false';results.replaceChildren();results.hidden=true;
+    place=p;labelPlace(true);panel.dataset.loaded='false';results.replaceChildren();results.hidden=true;
     const searchBox=form.closest('details');if(searchBox)searchBox.open=false;
     if(remember)try{localStorage.setItem('rony-weather-city',JSON.stringify(p));}catch(_){}
     else try{localStorage.removeItem('rony-weather-city');}catch(_){}
     load();
+    if(interacted)requestAnimationFrame(()=>{
+      const stage=find('finale-space');if(!stage)return;
+      const bounds=stage.getBoundingClientRect();
+      if(matchMedia('(max-width: 680px)').matches||bounds.top<80||bounds.bottom>innerHeight-80){
+        stage.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+      }
+    });
   }
   form.addEventListener('submit',async e=>{
     e.preventDefault();interacted=true;const query=input.value.trim();if(query.length<2){results.hidden=false;results.textContent='Enter at least two characters.';return;}
@@ -2280,7 +2405,7 @@ body::before { opacity:.24; }
     }).catch(()=>{});
   }
   function maybeLoad(){if(visible&&!document.hidden&&!loading&&Date.now()-lastAttempt>=INTERVAL)load();}
-  labelPlace();
+  labelPlace(savedPlace);
   if('IntersectionObserver' in window){
     new IntersectionObserver(entries=>{visible=entries[0].isIntersecting;if(visible){restoreLocation();maybeLoad();}},{rootMargin:'160px'}).observe(panel);
   }else{visible=true;restoreLocation();maybeLoad();}
