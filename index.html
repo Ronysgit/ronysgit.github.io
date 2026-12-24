@@ -540,6 +540,19 @@ body::before { opacity:.24; }
 #weather-coordinates input,#weather-coordinates select { width:100%; min-width:0; min-height:42px; border:1px solid #45635e; border-radius:9px; background:#081416; color:#effcf8; padding:8px; font:inherit; font-size:16px; }
 #weather-coordinates button { grid-column:1/-1; }
 .place-attribution,#weather-accuracy { color:#a9c1b9; font-size:12px; line-height:1.5; margin:9px 0 0; }
+.weather-map-panel { margin:16px 0 0; }
+.weather-map-panel[hidden] { display:none; }
+.weather-map-heading { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:8px; }
+.weather-map-heading h4 { margin:0; min-width:0; overflow-wrap:anywhere; color:#eaf8f2; font-size:14px; }
+.weather-map-heading a { flex:none; color:#99ecd3; font-size:12px; text-decoration:underline; text-underline-offset:3px; }
+#weather-area-map { width:100%; height:clamp(220px,28vw,340px); min-height:220px; overflow:hidden; border:1px solid #36544e; border-radius:13px; background:#0b1819; }
+#weather-area-map.leaflet-container { color:#18221f; font:12px/1.5 system-ui,sans-serif; }
+#weather-area-map .leaflet-control-attribution { font-size:10px; }
+#weather-area-map .leaflet-control-zoom a { min-height:28px; }
+.weather-map-status { margin:6px 0 0; color:#a9c1b9; font-size:11px; line-height:1.4; }
+.area-map-pin { display:flex; align-items:center; justify-content:center; background:transparent; border:0; }
+.area-map-pin span { width:16px; height:16px; border:3px solid #fff; border-radius:50%; background:#ff314d; box-shadow:0 0 0 5px #ff314d45,0 0 20px #ff314d; animation:area-map-pulse 1.55s ease-out infinite; }
+@keyframes area-map-pulse { 0%{box-shadow:0 0 0 3px #ff314d55,0 0 14px #ff314d} 70%{box-shadow:0 0 0 12px #ff314d00,0 0 20px #ff314d} 100%{box-shadow:0 0 0 3px #ff314d00,0 0 14px #ff314d} }
 .daily-traffic { color:#b7d1c7; font-size:14px; margin:20px 0 8px; }
 .daily-traffic strong { color:#5ee6cc; font-variant-numeric:tabular-nums; font-size:1.15em; }
 .daily-traffic small { display:block; color:#91aaa1; font-size:11px; margin-top:5px; }
@@ -555,6 +568,7 @@ body::before { opacity:.24; }
   .earth-pin-label { left:26px; max-width:min(150px,39vw); }
   .earth-pin[data-side="left"] .earth-pin-label { right:26px; }
   #weather-city { font-size:16px; }
+  #weather-area-map { height:230px; }
   .earth-visual #finale-space { width:min(100%,480px,70vh); }
   .earth-controls { padding-inline:4px; }
 }
@@ -713,6 +727,11 @@ body::before { opacity:.24; }
               </details>
             </div>
             <p class="weather-status" id="weather-status" role="status">Loading weather…</p>
+            <section class="weather-map-panel" id="weather-map-panel" aria-label="Area map" hidden>
+              <div class="weather-map-heading"><h4 id="weather-map-title">Area map</h4><a id="weather-map-open" target="_blank" rel="noopener noreferrer">Open map ↗</a></div>
+              <div id="weather-area-map" aria-label="Zoomable local street map"></div>
+              <p class="weather-map-status" id="weather-map-status" role="status" aria-live="polite"></p>
+            </section>
             <div class="weather-data">
               <div class="weather-lead">
                 <span id="weather-icon" aria-hidden="true"></span>
@@ -2334,6 +2353,67 @@ body::before { opacity:.24; }
 <script>
 (() => {
   'use strict';
+  const panel=document.getElementById('weather-map-panel');
+  const target=document.getElementById('weather-area-map');
+  const title=document.getElementById('weather-map-title');
+  const status=document.getElementById('weather-map-status');
+  const open=document.getElementById('weather-map-open');
+  if(!panel||!target)return;
+
+  let map=null,marker=null,revision=0,leafletPromise=null;
+  const leafletCss='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css';
+  const leafletJs='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';
+  function loadLeaflet(){
+    if(window.L)return Promise.resolve(window.L);
+    if(leafletPromise)return leafletPromise;
+    leafletPromise=new Promise((resolve,reject)=>{
+      if(!document.querySelector('link[data-area-map-leaflet]')){
+        const css=document.createElement('link');css.rel='stylesheet';css.href=leafletCss;
+        css.integrity='sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTR9BMY=';
+        css.crossOrigin='anonymous';css.dataset.areaMapLeaflet='';document.head.append(css);
+      }
+      const script=document.createElement('script');script.src=leafletJs;script.async=true;
+      script.integrity='sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=';
+      script.crossOrigin='anonymous';
+      script.onload=()=>window.L?resolve(window.L):reject(Error('Map library unavailable'));
+      script.onerror=()=>reject(Error('Map library unavailable'));document.head.append(script);
+    });
+    return leafletPromise;
+  }
+  function valid(place){
+    return place&&Number.isFinite(place.latitude)&&Number.isFinite(place.longitude)&&
+      Math.abs(place.latitude)<=90&&Math.abs(place.longitude)<=180;
+  }
+  async function show(place){
+    if(!valid(place))return;
+    const selected=++revision,lat=place.latitude,lon=place.longitude;
+    const name=String(place.name||'Selected location').slice(0,145);
+    panel.hidden=false;title.textContent=name;status.textContent='Loading area map…';
+    open.href=`https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=14/${lat}/${lon}`;
+    try{
+      const L=await loadLeaflet();if(selected!==revision)return;
+      if(!map){
+        map=L.map(target,{zoomControl:true,scrollWheelZoom:false,tap:true});
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
+          maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
+        }).addTo(map);
+      }
+      if(marker)marker.remove();
+      const icon=L.divIcon({className:'area-map-pin',html:'<span aria-hidden="true"></span>',iconSize:[24,24],iconAnchor:[12,12]});
+      marker=L.marker([lat,lon],{icon,title:name,alt:'Selected weather location'}).addTo(map);
+      map.setView([lat,lon],14,{animate:true,duration:.55});
+      status.textContent='';requestAnimationFrame(()=>{if(selected===revision)map.invalidateSize({pan:false});});
+    }catch(_){
+      if(selected===revision)status.textContent='Area map could not load. Check your internet connection and try again.';
+    }
+  }
+  window.RonyAreaMap={show};
+})();
+
+</script>
+<script>
+(() => {
+  'use strict';
   const panel=document.getElementById('weather-panel');
   if(!panel)return;
   const find=id=>document.getElementById(id);
@@ -2489,6 +2569,7 @@ body::before { opacity:.24; }
     intent++;searchController?.abort();searchController=null;
     version++;controller?.abort();controller=null;loading=false;lastSuccess=0;lastAttempt=0;failures=0;clearTimeout(retryTimer);
     place=p;labelPlace(true);panel.dataset.loaded='false';results.replaceChildren();results.hidden=true;
+    window.RonyAreaMap?.show(p);
     const searchBox=form.closest('details');if(searchBox)searchBox.open=false;
     if(remember)try{localStorage.setItem('rony-weather-city',JSON.stringify(p));}catch(_){}
     else try{localStorage.removeItem('rony-weather-city');}catch(_){}
@@ -2559,6 +2640,7 @@ body::before { opacity:.24; }
   }
   function maybeLoad(){if(visible&&!document.hidden&&!loading&&Date.now()-lastAttempt>=INTERVAL)load();}
   labelPlace(savedPlace);
+  if(savedPlace)window.RonyAreaMap?.show(place);
   if('IntersectionObserver' in window){
     new IntersectionObserver(entries=>{visible=entries[0].isIntersecting;if(visible){restoreLocation();maybeLoad();}},{rootMargin:'160px'}).observe(panel);
   }else{visible=true;restoreLocation();maybeLoad();}
